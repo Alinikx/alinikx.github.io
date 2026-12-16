@@ -1,9 +1,9 @@
 <!doctype html><html lang="it" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blog Editor | Amedeo De Seta</title><link rel="stylesheet" href="blog.css"></head><body>
 <header class="header"><nav class="wrap nav"><a class="brand" href="index.html">amedeo<span>.deseta</span></a><div class="navlinks"><a href="blog.html">Archivio blog</a><a href="index.html">Portfolio</a></div><div class="controls"><button id="theme" type="button" aria-label="Cambia tema">☀</button></div></nav></header>
-<main class="wrap"><section class="hero"><div class="eyebrow">Editor locale</div><h1>Blog Editor</h1><p>Prepara o modifica un articolo, controlla l’anteprima e scarica i due file da caricare nella repository. Nessun contenuto viene pubblicato automaticamente.</p></section>
+<main class="wrap"><section class="hero"><div class="eyebrow">Editor locale</div><h1>Blog Editor</h1><p>Importa più articoli, rivedili uno per uno e scarica un unico ZIP con l’indice cumulativo e le pagine HTML. Nessun contenuto viene pubblicato automaticamente.</p></section>
 <section class="editorpanel" style="margin-bottom:20px"><h2>Crea articolo da un link</h2><p class="notice">Incolla il link della tua risposta o della domanda Stack Exchange. Recuperiamo il tuo contributo e la data di creazione originale. Per un articolo completo bilingue, prepara la richiesta a ChatGPT e importa il JSON generato. Per LinkedIn viene generata direttamente la richiesta, perché l’API di lettura dei post personali è soggetta ad autorizzazione.</p><div class="field"><label for="importLink">Link LinkedIn o Stack Exchange</label><input id="importLink" type="url" placeholder="https://..."></div><div class="actions"><button type="button" class="primary" id="fetchLink">Recupera dal link</button><button type="button" id="makePrompt">Prepara richiesta ChatGPT</button><button type="button" id="copyPrompt" hidden>Copia richiesta</button></div><p id="linkStatus" class="status" role="status"></p><div class="field" id="promptField" hidden><label for="promptText">Richiesta da incollare in ChatGPT</label><textarea id="promptText" rows="7" readonly></textarea></div></section>
 <div class="editor">
-<section class="editorpanel"><h2>Contenuto</h2><div class="field"><label for="existing">Articolo esistente</label><select id="existing"><option value="">Nuovo articolo</option></select></div>
+<section class="editorpanel"><h2>Contenuto</h2><div class="field"><label for="existing">Articolo da modificare o revisionare</label><select id="existing"><option value="">Nuovo articolo</option></select></div>
 <div class="fields"><div class="field"><label for="source">Origine</label><select id="source"><option value="original">Articolo originale</option><option value="linkedin">LinkedIn</option><option value="stack">Stack Exchange</option></select></div><div class="field"><label for="category">Categoria</label><select id="category"><option>Electronics</option><option>Power Electronics</option><option>Circuit Protection</option><option>Motor Control</option><option>PCB Design</option><option>Embedded Systems</option><option>Firmware</option><option>Robotics</option><option>Semiconductors</option><option>Sensors</option></select></div></div>
 <div class="field"><label for="url">URL della fonte (HTTPS)</label><input id="url" type="url" placeholder="https://..."></div>
 <div class="fields"><div class="field"><label for="slug">Slug / nome pagina</label><input id="slug" placeholder="generato dal titolo"></div><div class="field"><label for="date">Data originale della fonte (AAAA-MM-GG)</label><input id="date" type="date"></div></div>
@@ -15,31 +15,84 @@
 <div class="field"><label for="refs">Riferimenti (una riga per fonte: Titolo | URL)</label><textarea id="refs" placeholder="Datasheet | https://..."></textarea></div>
 </section>
 <section class="editorpanel"><h2>Anteprima ed esportazione</h2><div class="actions"><button id="previewEn" type="button">English</button><button id="previewIt" type="button">Italiano</button></div><div id="preview" class="editorpreview"></div><div class="actions"><button id="save" type="button">Salva bozza locale</button><button id="exportJson" type="button">Esporta bozza JSON</button></div>
-<div class="field"><label for="importJson">Importa bozza JSON (ad esempio preparata da ChatGPT)</label><input type="file" id="importJson" accept=".json,application/json"></div>
-<div class="actions"><button type="button" class="primary" id="downloadArticle">Scarica HTML per articles/</button><button type="button" class="primary" id="downloadIndex">Scarica blog-posts.js aggiornato</button></div>
-<p id="status" class="status" role="status"></p><p class="notice">Scarica entrambi i file: salva la pagina HTML nella cartella articles/ del repository e sostituisci blog-posts.js nella radice. Per aggiungere più articoli, ricarica l’editor dopo aver sostituito il file. Non caricare l’editor stesso se preferisci mantenerlo privato.</p></section></div></main><footer class="foot"><div class="wrap">Amedeo De Seta · Blog Editor</div></footer>
-<script src="blog-posts.js"></script><script src="blog-engine.js"></script><script src="blog-import.js"></script><script>
+<div class="field"><label for="importJson">Importa una o più bozze JSON</label><input type="file" id="importJson" accept=".json,application/json" multiple><span class="notice">Seleziona più file con Ctrl oppure Shift (Windows) o Cmd (Mac).</span></div>
+<div class="queue-panel" style="border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:8px">
+<h3 style="margin:0">Coda di pubblicazione</h3>
+<p id="queueCount" class="notice" role="status" style="margin:0"></p>
+<div id="queueList" style="display:grid;gap:6px;max-height:300px;overflow:auto"></div>
+<div class="actions"><button type="button" id="approve" class="primary">Conferma articolo corrente</button><button type="button" id="removePending">Rimuovi dalla coda</button></div>
+<button type="button" class="primary" id="downloadBatch">Scarica ZIP di pubblicazione</button>
+<p class="notice" style="margin:0">Conferma ogni articolo dopo la revisione. Lo ZIP contiene solo le pagine confermate e l’indice completo; nessuna pubblicazione automatica.</p>
+</div>
+<details><summary>Esportazione singola (alternativa allo ZIP)</summary><div class="actions" style="margin-top:8px"><button type="button" id="downloadArticle">Scarica HTML per articles/</button><button type="button" id="downloadIndex">Scarica blog-posts.js aggiornato</button></div></details>
+<p id="status" class="status" role="status"></p><p class="notice">Estrai lo ZIP nella radice della repository mantenendo la sottocartella articles/. Sostituisci blog-posts.js, poi ricarica l’editor. La coda è mantenuta durante la sessione: scarica lo ZIP prima di chiudere. Aggiungi separatamente eventuali immagini locali. Mantieni l’editor privato se preferisci.</p></section></div></main><footer class="foot"><div class="wrap">Amedeo De Seta · Blog Editor</div></footer>
+<script src="blog-posts.js"></script><script src="blog-engine.js"></script><script src="blog-import.js"></script><script src="blog-zip.js"></script><script>
 const E=BlogEngine,$=id=>document.getElementById(id),articles=(window.BLOG_ARTICLES||[]).map(E.normalize),fields=['source','category','url','slug','date','tags','cover','coverAlt','title','excerpt','body','titleIt','excerptIt','bodyIt','refs'];
-let previewLang='it',originalId,originalSlug='';
-for(const a of articles)$('existing').append(new Option(a.titleIt||a.title,a.slug));
+let previewLang='it',originalId,originalSlug='',loadedForm='',activeKey='';
+const pending=new Map(),indexLoaded=Array.isArray(window.BLOG_ARTICLES);
 function collect(){const a={};fields.forEach(k=>a[k]=$(k).value);a.tags=a.tags.split(',').map(s=>s.trim()).filter(Boolean);a.refs=a.refs.split('\n').map(s=>{const [label,...rest]=s.split('|');return {label:label.trim(),url:rest.join('|').trim()}}).filter(r=>r.label&&r.url);a.id=originalId;return E.normalize(a)}
-function fill(a){a=a||{};originalId=a.id;originalSlug=a.slug||'';fields.forEach(k=>{if(k==='tags')$(k).value=(a.tags||[]).join(', ');else if(k==='refs')$(k).value=(a.refs||[]).map(r=>r.label+' | '+r.url).join('\n');else if(k==='source')$(k).value=a.source||'original';else if(k==='category'){if(a.category&&![...$(k).options].some(o=>o.value===a.category))$(k).append(new Option(a.category,a.category));$(k).value=a.category||'Electronics'}else $(k).value=a[k]||''});render()}
+function fill(a){a=a||{};originalId=a.id;originalSlug=a.slug||'';fields.forEach(k=>{if(k==='tags')$(k).value=(a.tags||[]).join(', ');else if(k==='refs')$(k).value=(a.refs||[]).map(r=>r.label+' | '+r.url).join('\n');else if(k==='source')$(k).value=a.source||'original';else if(k==='category'){if(a.category&&![...$(k).options].some(o=>o.value===a.category))$(k).append(new Option(a.category,a.category));$(k).value=a.category||'Electronics'}else $(k).value=a[k]||''});render();loadedForm=JSON.stringify(collect());activeKey=a.slug||'';refreshQueue()}
 function render(){const a=collect();$('preview').innerHTML=E.articleContent({...a,title:a.title||'Article title',titleIt:a.titleIt||'Titolo articolo'},previewLang)}
 function status(t,error=false){$('status').textContent=t;$('status').classList.toggle('error',error)}
-function validate(){const a=collect();if(!a.slug||!a.title.trim()||!a.titleIt.trim()||!a.body.trim()||!a.bodyIt.trim()||!a.excerpt.trim()||!a.excerptIt.trim())throw Error('Completa titolo, estratto e articolo in entrambe le lingue.');if($('url').value.trim()&&!a.url)throw Error('L’URL deve essere HTTPS valido.');if(a.source!=='original'&&!a.url)throw Error('Inserisci il link al contenuto originale.');if(a.source!=='original'&&!a.date)throw Error('Inserisci la data originale verificata della fonte.');if($('cover').value.trim()&&!a.cover)throw Error('Il percorso della copertina non è valido.');if(articles.some(x=>x.slug===a.slug)&&originalSlug!==a.slug&&$('existing').value!==a.slug)throw Error('Esiste già un articolo con questo nome: scegli un altro slug o selezionalo dall’elenco.');return a}
+function validate(){const a=collect();if(!a.slug||!a.title.trim()||!a.titleIt.trim()||!a.body.trim()||!a.bodyIt.trim()||!a.excerpt.trim()||!a.excerptIt.trim())throw Error('Completa titolo, estratto e articolo in entrambe le lingue.');if($('url').value.trim()&&!a.url)throw Error('L’URL deve essere HTTPS valido.');if(a.source!=='original'&&!a.url)throw Error('Inserisci il link al contenuto originale.');if(a.source!=='original'&&!a.date)throw Error('Inserisci la data originale verificata della fonte.');if($('cover').value.trim()&&!a.cover)throw Error('Il percorso della copertina non è valido.');if(originalSlug && originalSlug!==a.slug && (articles.some(x=>x.slug===originalSlug)||pending.has(originalSlug)))throw Error('Non cambiare lo slug di un articolo già in archivio o in coda.');if((articles.some(x=>x.slug===a.slug)||pending.has(a.slug))&&originalSlug!==a.slug)throw Error('Esiste già un articolo con questo nome: selezionalo dall’elenco.');return a}
 function download(name,data,type){const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500)}
-$('existing').addEventListener('change',()=>fill(articles.find(a=>a.slug===$('existing').value)));fields.forEach(k=>$(k).addEventListener('input',render));$('previewEn').onclick=()=>{previewLang='en';render()};$('previewIt').onclick=()=>{previewLang='it';render()};
+$('existing').addEventListener('change',()=>selectArticle($('existing').value));fields.forEach(k=>$(k).addEventListener('input',()=>{render();refreshButtons()}));$('previewEn').onclick=()=>{previewLang='en';render()};$('previewIt').onclick=()=>{previewLang='it';render()};
 $('save').onclick=()=>{try{localStorage.setItem('adeseta-blog-draft',JSON.stringify(collect()));status('Bozza salvata in questo browser.')}catch{status('Memoria locale non disponibile. Esporta la bozza JSON.',true)}};
 $('exportJson').onclick=()=>{const a=collect();download((a.slug||'blog-draft')+'.json',JSON.stringify(a,null,2),'application/json');status('Bozza JSON scaricata.')}
-$('importJson').onchange=async e=>{try{const raw=JSON.parse(await e.target.files[0].text());if(!raw||Array.isArray(raw)||typeof raw!=='object')throw Error('Formato JSON non valido');const a=E.normalize(raw);$('existing').value=articles.some(x=>x.slug===a.slug)?a.slug:'';fill(a);status('Bozza importata. Controlla contenuto e fonti.')}catch(e){status('Importazione non riuscita: '+e.message,true)}}
-$('downloadArticle').onclick=()=>{try{const a=validate();download(a.articlePath.split('/').pop(),E.articleHTML(a),'text/html');status('Pagina scaricata. Salvala nel repository come '+a.articlePath)}catch(e){status(e.message,true)}}
-$('downloadIndex').onclick=()=>{try{const a=validate();const next=articles.filter(x=>x.slug!==a.slug);next.unshift(a);download('blog-posts.js',E.dataFile(next),'text/javascript');status('Indice aggiornato scaricato. Carica anche la pagina HTML.')}catch(e){status(e.message,true)}}
+function currentRecord(key){return pending.get(key)?.article||articles.find(a=>a.slug===key)}
+function currentDirty(){return !!loadedForm&&JSON.stringify(collect())!==loadedForm}
+function identity(a){if(a.source==='stack'&&a.id)return 'stack:'+a.id;if(a.url){const u=new URL(a.url);u.search='';u.hash='';return a.source+':'+u.href.replace(/\/$/,'')}return ''}
+function selectArticle(key,force=false){if(!force&&currentDirty()&&!confirm('Le modifiche correnti non sono confermate. Passare all’articolo selezionato senza salvarle?')){$('existing').value=activeKey;return false}fill(currentRecord(key)||{});$('existing').value=key;return true}
+function refreshQueue(){
+ const s=$('existing'),keys=new Set([...articles.map(a=>a.slug),...pending.keys()]);
+ s.replaceChildren(new Option('Nuovo articolo',''),...[...keys].map(key=>{const p=pending.get(key),a=currentRecord(key);return new Option((p?(p.approved?'✓ ':'Da revisionare · '):'')+(a.titleIt||a.title||key),key)}));
+ s.value=keys.has(activeKey)?activeKey:'';
+ const list=$('queueList');list.replaceChildren();
+ for(const [key,p] of pending){
+  const b=document.createElement('button');b.type='button';b.textContent=(p.approved?'✓ Confermato — ':'Da revisionare — ')+(p.article.titleIt||p.article.title||key);
+  b.style.cssText='text-align:left;overflow-wrap:anywhere;white-space:normal';b.setAttribute('aria-pressed',String(key===activeKey));b.onclick=()=>selectArticle(key);list.append(b)
+ }
+ const approved=[...pending.values()].filter(p=>p.approved).length;
+ $('queueCount').textContent=(indexLoaded?articles.length+' articoli nell’indice · '+keys.size+' totali dopo conferma · '+approved+'/'+pending.size+' in coda confermati':'Indice blog-posts.js non caricato: esportazione bloccata.');
+ refreshButtons()
+}
+function refreshButtons(){const dirty=currentDirty(),unreviewed=[...pending.values()].some(p=>!p.approved);$('downloadBatch').disabled=!indexLoaded||!pending.size||unreviewed||dirty;$('removePending').disabled=!pending.has(activeKey);$('downloadArticle').disabled=!indexLoaded||pending.size>1;$('downloadIndex').disabled=!indexLoaded||pending.size>1}
+$('importJson').onchange=async e=>{
+ const files=[...e.target.files];e.target.value='';if(!files.length)return;
+ if(currentDirty()&&!confirm('Importare i JSON senza salvare le modifiche correnti non confermate?'))return;
+ const accepted=[],notes=[],errors=[];
+ for(const file of files){try{
+  const raw=JSON.parse(await file.text());if(!raw||Array.isArray(raw)||typeof raw!=='object')throw Error('Formato JSON non valido');
+  if(!['original','stack','linkedin'].includes(raw.source))throw Error('Origine non valida');
+  let a=E.normalize(raw);if(!a.slug)throw Error('Manca titolo o slug');
+  const same=[...pending.values()].map(p=>p.article).concat(articles).find(x=>identity(a)&&identity(x)===identity(a));
+  if(same&&same.slug!==a.slug){notes.push(file.name+': usato lo slug esistente '+same.slug);a=E.normalize({...a,slug:same.slug})}
+  const prior=currentRecord(a.slug);
+  if(prior&&identity(prior)&&identity(a)&&identity(prior)!==identity(a))throw Error('Slug già usato per una fonte diversa. Modifica lo slug nel JSON.');
+  if(pending.has(a.slug)){notes.push(file.name+': duplicato in coda ignorato');continue}
+  pending.set(a.slug,{article:a,approved:false});accepted.push(a.slug);
+ }catch(err){errors.push(file.name+': '+err.message)}}
+ if(accepted.length)selectArticle(accepted[0],true);else refreshQueue();
+ status(accepted.length+' bozze importate. Revisiona e conferma ogni articolo. '+[...notes,...errors].join(' · '),errors.length>0)
+};
+function approveCurrent(){
+ const a=validate(),existing=articles.find(x=>identity(a)&&identity(x)===identity(a)&&x.slug!==a.slug)||[...pending.values()].map(p=>p.article).find(x=>identity(a)&&identity(x)===identity(a)&&x.slug!==a.slug);
+ if(existing)throw Error('Questa fonte è già presente come '+existing.slug+'. Seleziona quella voce.');
+ pending.set(a.slug,{article:a,approved:true});fill(a);status('Articolo confermato: '+a.slug);return a
+}
+$('approve').onclick=()=>{try{approveCurrent()}catch(e){status(e.message,true)}};
+$('removePending').onclick=()=>{if(!pending.has(activeKey))return;if(currentDirty()&&!confirm('Rimuovere la bozza, comprese le modifiche non confermate?'))return;const key=activeKey;pending.delete(key);selectArticle(articles.some(a=>a.slug===key)?key:'',true);status('Articolo rimosso dalla coda. Eventuali versioni già nell’indice non sono state eliminate.')};
+function mergedIndex(){const m=new Map(articles.map(a=>[a.slug,a]));for(const p of pending.values())if(p.approved)m.set(p.article.slug,p.article);return [...m.values()].sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
+function packageFiles(){if(!indexLoaded)throw Error('Indice mancante. Apri l’editor accanto al blog-posts.js aggiornato.');if(!pending.size||currentDirty()||[...pending.values()].some(p=>!p.approved))throw Error('Conferma tutti gli articoli e le modifiche prima di esportare.');return [['blog-posts.js',E.dataFile(mergedIndex())],...[...pending.values()].map(p=>[p.article.articlePath,E.articleHTML(p.article)])]}
+$('downloadBatch').onclick=()=>{try{download('blog-update.zip',BlogZip.create(packageFiles()),'application/zip');status('ZIP scaricato: '+pending.size+' pagine HTML, '+mergedIndex().length+' articoli complessivi nell’indice. Estrai nella radice del repository.')}catch(e){status(e.message,true)}};
+$('downloadArticle').onclick=()=>{try{if(!indexLoaded||pending.size>1||(pending.size===1&&!pending.has(activeKey)))throw Error('Usa lo ZIP per più articoli.');const a=approveCurrent();download(a.articlePath.split('/').pop(),E.articleHTML(a),'text/html');status('Pagina scaricata. Salvala nel repository come '+a.articlePath)}catch(e){status(e.message,true)}};
+$('downloadIndex').onclick=()=>{try{if(!indexLoaded||pending.size>1||(pending.size===1&&!pending.has(activeKey)))throw Error('Usa lo ZIP per più articoli.');approveCurrent();download('blog-posts.js',E.dataFile(mergedIndex()),'text/javascript');status('Indice aggiornato scaricato. Carica anche la pagina HTML.')}catch(e){status(e.message,true)}};
 let fetchedRecord=null;
 function linkStatus(text,error=false){$('linkStatus').textContent=text;$('linkStatus').classList.toggle('error',error)}
 function showPrompt(link,record){$('promptText').value=BlogImport.makePrompt(link,record);$('promptField').hidden=false;$('copyPrompt').hidden=false}
 $('importLink').addEventListener('input',()=>{fetchedRecord=null;$('promptField').hidden=true;$('copyPrompt').hidden=true;linkStatus('')});
 $('fetchLink').onclick=async()=>{
- const b=$('fetchLink');b.disabled=true;const raw=$('importLink').value;linkStatus('Controllo della fonte…');
+ if(currentDirty()&&!confirm('Recuperare il link senza salvare le modifiche correnti non confermate?'))return;const b=$('fetchLink');b.disabled=true;const raw=$('importLink').value;linkStatus('Controllo della fonte…');
  try{
   const link=BlogImport.parseLink(raw);
   if(link.source==='linkedin'){
@@ -49,7 +102,7 @@ $('fetchLink').onclick=async()=>{
   const r=await BlogImport.getStack(raw);
   if(raw!==$('importLink').value){linkStatus('Il link è cambiato: ripeti il recupero.');return}
   r.title=BlogImport.toMarkdown(r.title);r.markdown=BlogImport.toMarkdown(r.bodyHtml);fetchedRecord=r;
-  const existing=articles.find(a=>a.source==='stack'&&a.id===r.id);
+  const existing=[...pending.values()].map(p=>p.article).concat(articles).find(a=>a.source==='stack'&&a.id===r.id);
   if(existing){$('existing').value=existing.slug;fill(existing);$('date').value=r.date;$('url').value=r.url;render();linkStatus('Esiste già un articolo per questa risposta. Ho recuperato la sua data originale: '+r.date+'.');}
   else{
    const a=E.normalize({slug:'se-'+r.id,source:'stack',id:r.id,category:BlogImport.category(r.tags),url:r.url,date:r.date,tags:r.tags,title:r.title,excerpt:r.markdown.replace(/\s+/g,' ').slice(0,240),body:r.markdown,refs:[{label:'Discussione originale',url:r.questionUrl}]});
